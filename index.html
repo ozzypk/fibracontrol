@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#090d16">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FibraControl">
+    <title>FibraControl App</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #090d16;
+            --card-bg: rgba(22, 31, 48, 0.88);
+            --accent-color: #38bdf8;
+            --text-color: #f8fafc;
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        *, *::before, *::after {
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overscroll-behavior-y: contain;
+            padding-top: var(--safe-top);
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        summary:focus-visible,
+        a:focus-visible {
+            outline: 2px solid #38bdf8;
+            outline-offset: 2px;
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Estilo de inputs otimizado para mobile (evita zoom automático no iOS) */
+        input, select {
+            font-size: 16px !important;
+            min-height: 44px;
+        }
+
+        button, summary, a.tap-target {
+            min-height: 44px;
+        }
+
+        .bottom-nav {
+            padding-bottom: calc(10px + var(--safe-bottom));
+        }
+
+        .main-scroll {
+            padding-bottom: calc(95px + var(--safe-bottom));
+        }
+
+        .tap-active:active {
+            transform: scale(0.97);
+            transition: transform 0.1s ease;
+        }
+
+        /* Esconde barra de rolagem horizontal mantendo funcionalidade */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Estilo para lista em cascata (details/summary) */
+        details.cascata-servicos > summary {
+            list-style: none;
+        }
+        details.cascata-servicos > summary::-webkit-details-marker {
+            display: none;
+        }
+        details.cascata-servicos[open] .seta-cascata {
+            transform: rotate(180deg);
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased select-none">
+
+    <!-- Toast de Notificação estilo App Nativo -->
+    <div id="toast-container" class="fixed top-4 left-4 right-4 z-50 flex flex-col items-center pointer-events-none gap-2" style="padding-top: var(--safe-top);" aria-live="polite"></div>
+
+    <!-- Modal de Confirmação Estilizado -->
+    <div id="modal-confirmacao" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+        <div class="glass-card max-w-sm w-full rounded-2xl p-5 space-y-4 border border-slate-700/80 shadow-2xl">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="space-y-1">
+                    <h3 id="modal-titulo" class="text-base font-extrabold text-white">Confirmar ação</h3>
+                    <p id="modal-mensagem" class="text-xs text-slate-300 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2.5 pt-1">
+                <button type="button" id="modal-btn-cancelar" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold tap-active cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="button" id="modal-btn-confirmar" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold tap-active cursor-pointer">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex min-h-screen">
+        <!-- Sidebar (Apenas Desktop/Tablet grande) -->
+        <aside class="w-64 bg-slate-950 text-white flex-col justify-between hidden lg:flex border-r border-slate-800/80 shrink-0">
+            <div>
+                <div class="p-5 text-xl font-extrabold tracking-wider flex items-center gap-2.5 border-b border-slate-800">
+                    <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+                        <i class="fa-solid fa-network-wired text-sm"></i>
+                    </div>
+                    FibraControl
+                </div>
+                <nav class="p-4 space-y-2" aria-label="Navegação principal">
+                    <button type="button" onclick="mudarAba('lancamentos')" id="btn-lancamentos" class="w-full text-left px-4 py-3 rounded-xl bg-cyan-600 text-white font-semibold transition cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square mr-2.5"></i> Lançamento Diário
+                    </button>
+                    <button type="button" onclick="mudarAba('resumo')" id="btn-resumo" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800/70 transition cursor-pointer text-slate-200">
+                        <i class="fa-solid fa-chart-pie mr-2.5"></i> Resumo &amp; Período
+                    </button>
+                    <button type="button" onclick="mudarAba('rotas')" id="btn-rotas" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800/70 transition cursor-pointer text-slate-200">
+                        <i class="fa-solid fa-route mr-2.5"></i> Otimizador de Rotas
+                    </button>
+                    <button type="button" onclick="mudarAba('catalogo')" id="btn-catalogo" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800/70 transition cursor-pointer text-slate-200">
+                        <i class="fa-solid fa-screwdriver-wrench mr-2.5"></i> Catálogo Serviços
+                    </button>
+                    <button type="button" onclick="mudarAba('gestao')" id="btn-gestao" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800/70 transition cursor-pointer text-slate-200">
+                        <i class="fa-solid fa-users-gear mr-2.5"></i> Gestão / Admin
+                    </button>
+                </nav>
+            </div>
+            <div class="p-4 text-xs text-slate-400 border-t border-slate-800 flex items-center justify-between">
+                <span>FibraControl v3.4</span>
+                <span id="status-rede" class="text-[11px] font-semibold text-emerald-400">Online</span>
+            </div>
+        </aside>
+
+        <!-- Conteúdo Principal -->
+        <main class="flex-1 flex flex-col min-w-0">
+            <!-- App Bar Superior Fixa -->
+            <header class="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur-lg px-4 py-3 flex justify-between items-center border-b border-slate-800/80">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-slate-950 shadow-md shadow-cyan-500/20 lg:hidden">
+                        <i class="fa-solid fa-network-wired text-base"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-base leading-tight text-white lg:hidden">FibraControl</h1>
+                        <p class="text-[11px] font-medium text-slate-300" id="data-atual"></p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-mono bg-slate-800/90 text-emerald-400 border border-slate-700/80 px-2.5 py-1.5 rounded-full" id="badge-hoje-topo">
+                        Hoje: R$ 0,00
+                    </span>
+                </div>
+            </header>
+
+            <div class="p-4 max-w-5xl mx-auto w-full main-scroll space-y-5">
+
+                <!-- ABA 1: LANÇAMENTO DIÁRIO -->
+                <section id="aba-lancamentos" class="space-y-5">
+                    <div class="glass-card p-4 sm:p-6 rounded-2xl shadow-xl">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-bolt text-cyan-400"></i> Novo Atendimento
+                            </h2>
+                            <span class="text-xs text-slate-300">Preenchimento rápido</span>
+                        </div>
+
+                        <form id="form-lancamento" onsubmit="salvarLancamento(event)" class="space-y-3.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label for="lanc-tecnico" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Técnico</label>
+                                    <select id="lanc-tecnico" class="w-full bg-slate-900/90 border border-slate-700/90 text-white rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none" required></select>
+                                </div>
+                                <div>
+                                    <label for="lanc-data" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Data</label>
+                                    <input type="date" id="lanc-data" onchange="validarCamposLancamento()" class="w-full bg-slate-900/90 border border-slate-700/90 text-white rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none" required>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label for="lanc-os" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Número O.S.</label>
+                                    <input type="text" inputmode="numeric" id="lanc-os" oninput="validarCamposLancamento()" placeholder="Ex: 984512" class="w-full bg-slate-900/90 border border-slate-700/90 text-white rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                                    <p id="alerta-os-duplicada" class="hidden text-[11px] text-amber-300 mt-1 flex items-center gap-1">
+                                        <i class="fa-solid fa-circle-exclamation"></i> O.S. já registrada nesta data.
+                                    </p>
+                                </div>
+                                <div>
+                                    <label for="lanc-mac-colocado" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">MAC Colocado</label>
+                                    <input type="text" id="lanc-mac-colocado" placeholder="Digite o MAC ou serial" class="w-full bg-slate-900/90 border border-slate-700/90 text-cyan-300 rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                                </div>
+                                <div>
+                                    <label for="lanc-mac-retirado" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">MAC Retirado</label>
+                                    <input type="text" id="lanc-mac-retirado" placeholder="Digite o MAC ou serial" class="w-full bg-slate-900/90 border border-slate-700/90 text-amber-300 rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-3">
+                                <div class="col-span-2">
+                                    <label for="lanc-servico" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Serviço</label>
+                                    <select id="lanc-servico" class="w-full bg-slate-900/90 border border-slate-700/90 text-white rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none" required></select>
+                                </div>
+                                <div>
+                                    <label for="lanc-qtd" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Qtd</label>
+                                    <input type="number" inputmode="numeric" id="lanc-qtd" min="1" value="1" class="w-full bg-slate-900/90 border border-slate-700/90 text-white rounded-xl p-3 focus:ring-2 focus:ring-cyan-500 outline-none text-center font-bold" required>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 font-extrabold py-3.5 rounded-xl shadow-lg shadow-cyan-500/25 tap-active cursor-pointer flex items-center justify-center gap-2 text-base mt-2">
+                                <i class="fa-solid fa-check-circle"></i> Registrar Serviço
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Lista Mobile-Friendly de Últimos Lançamentos (5 visíveis + cascata) -->
+                    <div class="space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-clock-rotate-left text-slate-300"></i> Últimos Registros
+                                </h3>
+                                <span id="contador-busca-lancamentos" class="text-xs font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2.5 py-0.5 rounded-full">0</span>
+                            </div>
+                            <div class="relative w-full sm:w-72">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
+                                <input type="text" id="busca-mac-lancamentos" oninput="atualizarTudo()" placeholder="Filtrar por MAC, O.S. ou técnico..." class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl pl-10 pr-9 py-2.5 text-sm focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                                <button type="button" onclick="limparBuscaMac('busca-mac-lancamentos', atualizarTudo)" title="Limpar busca" class="hidden id-clear-lanc absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer px-1.5">
+                                    <i class="fa-solid fa-circle-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Cards Mobile para Lançamentos -->
+                        <div id="lista-cards-lancamentos" class="space-y-2.5"></div>
+                    </div>
+                </section>
+
+                <!-- ABA 2: DASHBOARD & PERÍODO -->
+                <section id="aba-resumo" class="space-y-5 hidden">
+                    <div class="flex flex-col gap-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-cyan-400"></i> Relatório &amp; Exportação
+                            </h2>
+                            <button type="button" onclick="exportarExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-lg shadow-emerald-600/20 tap-active cursor-pointer flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-excel"></i> Baixar Excel (.xlsx)
+                            </button>
+                        </div>
+
+                        <!-- Chips de Período com rolagem horizontal no celular -->
+                        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            <button type="button" onclick="aplicarAtalhoPeriodo('hoje')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 tap-active cursor-pointer">
+                                Hoje
+                            </button>
+                            <button type="button" onclick="aplicarAtalhoPeriodo('7dias')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 tap-active cursor-pointer">
+                                7 Dias
+                            </button>
+                            <button type="button" onclick="aplicarAtalhoPeriodo('mes')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-cyan-950 text-cyan-300 border border-cyan-700 tap-active cursor-pointer">
+                                Mês Atual
+                            </button>
+                            <button type="button" onclick="aplicarAtalhoPeriodo('tudo')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 tap-active cursor-pointer">
+                                Todo Histórico
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filtros Compactos -->
+                    <div class="glass-card p-4 rounded-2xl space-y-3">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="filtro-inicio" class="block text-[11px] font-semibold uppercase text-slate-300 mb-1">Início</label>
+                                <input type="date" id="filtro-inicio" onchange="filtrarPeriodo()" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none">
+                            </div>
+                            <div>
+                                <label for="filtro-fim" class="block text-[11px] font-semibold uppercase text-slate-300 mb-1">Fim</label>
+                                <input type="date" id="filtro-fim" onchange="filtrarPeriodo()" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="filtro-tecnico" class="block text-[11px] font-semibold uppercase text-slate-300 mb-1">Técnico</label>
+                                <select id="filtro-tecnico" onchange="filtrarPeriodo()" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none"></select>
+                            </div>
+                            <div>
+                                <label for="filtro-mac" class="block text-[11px] font-semibold uppercase text-slate-300 mb-1">Buscar MAC / O.S.</label>
+                                <input type="text" id="filtro-mac" oninput="filtrarPeriodo()" placeholder="Digite MAC ou O.S..." class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none font-mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KPIs em Grid -->
+                    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div class="glass-card p-4 rounded-2xl border-l-4 border-l-emerald-500">
+                            <p class="text-[11px] uppercase font-bold text-slate-300">Faturamento</p>
+                            <h3 class="text-lg sm:text-xl font-extrabold text-emerald-400 mt-1 truncate" id="res-total-valor">R$ 0,00</h3>
+                            <p class="text-[10px] text-slate-300 mt-1.5 truncate" id="res-total-qtd-sub">0 serv. • 0/dia</p>
+                        </div>
+
+                        <div class="glass-card p-4 rounded-2xl border-l-4 border-l-violet-500">
+                            <p class="text-[11px] uppercase font-bold text-slate-300">Ticket Médio</p>
+                            <h3 class="text-lg sm:text-xl font-extrabold text-violet-400 mt-1 truncate" id="res-ticket-medio">R$ 0,00</h3>
+                            <p class="text-[10px] text-slate-300 mt-1.5" id="res-sub-faturamento">0 registros</p>
+                        </div>
+
+                        <div class="glass-card p-4 rounded-2xl border-l-4 border-l-amber-500 col-span-2 lg:col-span-1">
+                            <p class="text-[11px] uppercase font-bold text-slate-300">Destaque</p>
+                            <h3 class="text-base sm:text-lg font-extrabold text-amber-400 mt-1 truncate" id="res-lider-nome">-</h3>
+                            <p class="text-[10px] text-slate-300 mt-1.5 truncate" id="res-lider-valor">Sem dados</p>
+                        </div>
+                    </div>
+
+                    <!-- Gráficos -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="glass-card p-4 rounded-2xl lg:col-span-7">
+                            <div class="flex items-center justify-between mb-3">
+                                <div>
+                                    <h3 class="text-sm font-bold text-white">Evolução Diária</h3>
+                                    <p class="text-[11px] text-slate-300">Desempenho por dia</p>
+                                </div>
+                                <span class="text-[11px] font-mono text-cyan-300 bg-cyan-950/70 px-2.5 py-1 rounded-full" id="badge-dias-ativos">0 dias</span>
+                            </div>
+                            <div id="grafico-linha-diaria" class="w-full overflow-x-auto no-scrollbar"></div>
+                        </div>
+
+                        <div class="glass-card p-4 rounded-2xl lg:col-span-5">
+                            <h3 class="text-sm font-bold text-white mb-3">Mix de Serviços</h3>
+                            <div id="grafico-rosca-servicos" class="w-full"></div>
+                        </div>
+                    </div>
+
+                    <!-- Ranking Técnicos -->
+                    <div class="glass-card p-4 rounded-2xl">
+                        <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-ranking-star text-amber-400"></i> Ranking por Técnico
+                        </h3>
+                        <div id="ranking-tecnicos-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+
+                    <!-- Lista Detalhada do Período (5 visíveis + cascata) -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white">Detalhamento do Período</h3>
+                            <span class="text-xs text-slate-300" id="contador-linhas-periodo">0 registros</span>
+                        </div>
+                        <div id="lista-resumo-periodo" class="space-y-2.5"></div>
+                    </div>
+                </section>
+
+                <!-- ABA 3: OTIMIZADOR DE ROTAS -->
+                <section id="aba-rotas" class="space-y-4 hidden">
+                    <div class="glass-card p-4 sm:p-6 rounded-2xl space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-route text-cyan-400"></i> Roteirizador GPS
+                            </h2>
+                            <button type="button" onclick="usarMinhaLocalizacao()" class="text-xs bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 px-3 py-1.5 rounded-full tap-active cursor-pointer">
+                                <i class="fa-solid fa-location-crosshairs mr-1"></i> Usar GPS Atual
+                            </button>
+                        </div>
+
+                        <div>
+                            <label for="rota-origem" class="block text-xs font-semibold uppercase text-slate-300 mb-1">Ponto de Partida</label>
+                            <input type="text" id="rota-origem" placeholder="Ex: Base Operacional ou endereço" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none focus:ring-2 focus:ring-cyan-500" value="Base Operacional Fibra">
+                        </div>
+
+                        <div>
+                            <label for="input-novo-destino" class="block text-xs font-semibold uppercase text-slate-300 mb-1">Adicionar Parada / O.S.</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="input-novo-destino" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarDestinoRota();}" placeholder="Rua, número, bairro..." class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none focus:ring-2 focus:ring-cyan-500">
+                                <button type="button" onclick="adicionarDestinoRota()" aria-label="Adicionar parada" class="bg-cyan-500 text-slate-950 font-extrabold px-5 rounded-xl tap-active cursor-pointer">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold uppercase text-slate-300">Paradas na Fila (<span id="contador-destinos">0</span>)</span>
+                                <button type="button" onclick="limparDestinosRota()" class="text-xs text-rose-400 hover:text-rose-300 cursor-pointer">Limpar tudo</button>
+                            </div>
+                            <div id="lista-destinos-container" class="space-y-2 max-h-52 overflow-y-auto"></div>
+                        </div>
+
+                        <button type="button" onclick="otimizarEGerarRota()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3.5 rounded-xl shadow-lg tap-active cursor-pointer flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-map-location-dot"></i> Gerar Rota Multi-Paradas
+                        </button>
+                    </div>
+
+                    <div id="card-resultado-rota" class="glass-card p-4 rounded-2xl space-y-3 hidden">
+                        <h3 class="text-sm font-bold text-white">Itinerário Pronto</h3>
+                        <div id="resultado-rota-container" class="space-y-2"></div>
+                        <a id="btn-abrir-maps" href="#" target="_blank" rel="noopener noreferrer" class="tap-target w-full bg-blue-600 hover:bg-blue-500 text-white font-extrabold py-3.5 rounded-xl flex items-center justify-center gap-2 tap-active mt-3">
+                            <i class="fa-solid fa-diamond-turn-right"></i> Iniciar Navegação no Maps
+                        </a>
+                    </div>
+                </section>
+
+                <!-- ABA 4: CATÁLOGO DE SERVIÇOS -->
+                <section id="aba-catalogo" class="space-y-4 hidden">
+                    <div class="glass-card p-4 sm:p-6 rounded-2xl">
+                        <h2 class="text-lg font-extrabold text-white mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-screwdriver-wrench text-cyan-400"></i> Novo Serviço
+                        </h2>
+                        <form id="form-catalogo" onsubmit="salvarServicoCatalogo(event)" class="space-y-3">
+                            <div>
+                                <label for="cat-nome" class="block text-xs font-semibold uppercase text-slate-300 mb-1">Descrição do Serviço</label>
+                                <input type="text" id="cat-nome" placeholder="Ex: Instalação FTTH" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none" required>
+                            </div>
+                            <div>
+                                <label for="cat-valor" class="block text-xs font-semibold uppercase text-slate-300 mb-1">Valor Unitário (R$)</label>
+                                <input type="number" inputmode="decimal" step="0.01" min="0" id="cat-valor" placeholder="0,00" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none" required>
+                            </div>
+                            <button type="submit" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold py-3 rounded-xl tap-active cursor-pointer">
+                                Salvar no Catálogo
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <h3 class="text-sm font-bold text-white">Tabela de Preços</h3>
+                        <div id="lista-catalogo-cards" class="space-y-2"></div>
+                    </div>
+                </section>
+
+                <!-- ABA 5: GESTÃO / ADMIN -->
+                <section id="aba-gestao" class="space-y-4 hidden">
+                    <!-- Backup & Importação -->
+                    <div class="glass-card p-4 rounded-2xl space-y-3 border border-cyan-500/30">
+                        <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-database text-cyan-400"></i> Backup &amp; Importação
+                        </h2>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" onclick="exportarBackupJSON()" class="bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold py-2.5 px-3 rounded-xl text-xs tap-active cursor-pointer flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-cloud-arrow-down"></i> Salvar Backup
+                            </button>
+                            <label class="tap-target bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold py-2.5 px-3 rounded-xl text-xs tap-active cursor-pointer flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Restaurar JSON
+                                <input type="file" accept=".json,application/json" onchange="restaurarBackupJSON(event)" class="hidden">
+                            </label>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-800">
+                            <p class="text-xs text-slate-300 mb-2">Importar planilha <strong class="text-emerald-300">.XLSX</strong> / <strong class="text-cyan-300">.CSV</strong> exportada do app:</p>
+                            <div class="flex gap-2">
+                                <input type="file" id="input-planilha" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="flex-1 bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl p-2">
+                                <button type="button" onclick="importarPlanilha()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 rounded-xl text-xs tap-active cursor-pointer">
+                                    Importar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Equipe Técnica -->
+                    <div class="glass-card p-4 rounded-2xl space-y-3">
+                        <h3 class="text-base font-extrabold text-white">Equipe Técnica</h3>
+                        <form id="form-usuario" onsubmit="salvarUsuario(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input type="text" id="usu-nome" placeholder="Nome do técnico" class="sm:col-span-7 bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none" required>
+                            <select id="usu-perfil" class="sm:col-span-3 bg-slate-900 border border-slate-700 text-white rounded-xl p-3 outline-none">
+                                <option value="Técnico">Técnico</option>
+                                <option value="Admin">Admin</option>
+                            </select>
+                            <button type="submit" class="sm:col-span-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold px-4 py-3 rounded-xl tap-active cursor-pointer">
+                                Adicionar
+                            </button>
+                        </form>
+                        <div id="lista-usuarios-cards" class="space-y-2 pt-2"></div>
+                    </div>
+
+                    <!-- Histórico Geral de Serviços na Gestão (5 visíveis + cascata) -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-list-check text-cyan-400"></i> Serviços Registrados
+                            </h3>
+                            <span class="text-xs text-slate-300" id="contador-gestao-servicos">0 registros</span>
+                        </div>
+                        <div id="lista-gestao-servicos" class="space-y-2.5"></div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Navegação Inferior Mobile (Abaixo de lg) -->
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#090d16]/95 backdrop-blur-xl border-t border-slate-800/90 bottom-nav flex justify-around items-center px-1 pt-1.5" aria-label="Navegação mobile">
+        <button type="button" onclick="mudarAba('lancamentos')" id="nav-lancamentos" class="flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-cyan-400 tap-active cursor-pointer">
+            <i class="fa-solid fa-pen-to-square text-base"></i>
+            <span class="text-[10px] font-bold">Lançar</span>
+        </button>
+        <button type="button" onclick="mudarAba('resumo')" id="nav-resumo" class="flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-slate-300 tap-active cursor-pointer">
+            <i class="fa-solid fa-chart-pie text-base"></i>
+            <span class="text-[10px] font-semibold">Resumo</span>
+        </button>
+        <button type="button" onclick="mudarAba('rotas')" id="nav-rotas" class="flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-slate-300 tap-active cursor-pointer">
+            <i class="fa-solid fa-route text-base"></i>
+            <span class="text-[10px] font-semibold">Rotas</span>
+        </button>
+        <button type="button" onclick="mudarAba('catalogo')" id="nav-catalogo" class="flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-slate-300 tap-active cursor-pointer">
+            <i class="fa-solid fa-screwdriver-wrench text-base"></i>
+            <span class="text-[10px] font-semibold">Serviços</span>
+        </button>
+        <button type="button" onclick="mudarAba('gestao')" id="nav-gestao" class="flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-slate-300 tap-active cursor-pointer">
+            <i class="fa-solid fa-users-gear text-base"></i>
+            <span class="text-[10px] font-semibold">Gestão</span>
+        </button>
+    </nav>
+
+    <script>
+        const STORAGE_KEYS = {
+            lancamentos: 'fibracontrol_lancamentos_v3',
+            catalogo: 'fibracontrol_catalogo_v3',
+            usuarios: 'fibracontrol_usuarios_v3',
+            rotas: 'fibracontrol_rotas_v3'
+        };
+
+        const LIMITE_VISIVEL_SERVICOS = 5;
+
+        const DADOS_INICIAIS = {
+            usuarios: [
+                { id: 'u1', nome: 'Carlos Silva', perfil: 'Técnico' },
+                { id: 'u2', nome: 'Rafael Souza', perfil: 'Técnico' },
+                { id: 'u3', nome: 'Marcos Lima', perfil: 'Admin' }
+            ],
+            catalogo: [
+                { id: 's1', nome: 'Instalação FTTH', valor: 85.00 },
+                { id: 's2', nome: 'Troca de ONU / Roteador', valor: 45.00 },
+                { id: 's3', nome: 'Reparo / Atenuação Alta', valor: 35.00 },
+                { id: 's4', nome: 'Mudança de Endereço', valor: 60.00 }
+            ],
+            lancamentos: []
+        };
+
+        let lancamentos = [];
+        let catalogo = [];
+        let usuarios = [];
+        let destinosRota = [];
+        let ultimoExcluido = null;
+
+        function gerarHojeISO() {
+            const agora = new Date();
+            const offset = agora.getTimezoneOffset() * 60000;
+            return new Date(agora.getTime() - offset).toISOString().slice(0, 10);
+        }
+
+        function formatarMoeda(valor) {
+            return Number(valor || 0).toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            });
+        }
+
+        function formatarDataBR(isoData) {
+            if (!isoData || !isoData.includes('-')) return isoData || '';
+            const [ano, mes, dia] = isoData.split('-');
+            return `${dia}/${mes}/${ano}`;
+        }
+
+        function normalizarDataImportada(valor) {
+            if (!valor && valor !== 0) return gerarHojeISO();
+
+            if (valor instanceof Date && !isNaN(valor.getTime())) {
+                const offset = valor.getTimezoneOffset() * 60000;
+                return new Date(valor.getTime() - offset).toISOString().slice(0, 10);
+            }
+
+            if (typeof valor === 'number' && typeof XLSX !== 'undefined' && XLSX.SSF) {
+                const parsed = XLSX.SSF.parse_date_code(valor);
+                if (parsed && parsed.y && parsed.m && parsed.d) {
+                    return `${String(parsed.y).padStart(4, '0')}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+                }
+            }
+
+            const str = String(valor).trim();
+            if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+                return str.slice(0, 10);
+            }
+            if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+                const [d, m, a] = str.split('/');
+                return `${a}-${m}-${d}`;
+            }
+
+            return gerarHojeISO();
+        }
+
+        function parseNumeroFlexivel(valor, fallback = 0) {
+            if (typeof valor === 'number') {
+                return isNaN(valor) ? fallback : valor;
+            }
+            if (!valor && valor !== 0) return fallback;
+            const limpo = String(valor)
+                .replace(/R\$/gi, '')
+                .replace(/\s+/g, '')
+                .replace(/\.(?=\d{3}(?:,|$))/g, '')
+                .replace(',', '.');
+            const num = parseFloat(limpo);
+            return isNaN(num) ? fallback : num;
+        }
+
+        function escapeHTML(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function confirmarAcaoModal(mensagem, titulo = 'Confirmar ação', textoBotao = 'Confirmar') {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('modal-confirmacao');
+                const msgEl = document.getElementById('modal-mensagem');
+                const titEl = document.getElementById('modal-titulo');
+                const btnOk = document.getElementById('modal-btn-confirmar');
+                const btnCancel = document.getElementById('modal-btn-cancelar');
+
+                if (!modal || !btnOk || !btnCancel) {
+                    resolve(true);
+                    return;
+                }
+
+                titEl.textContent = titulo;
+                msgEl.textContent = mensagem;
+                btnOk.textContent = textoBotao;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                btnOk.focus();
+
+                const fechar = (resultado) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    btnOk.removeEventListener('click', onOk);
+                    btnCancel.removeEventListener('click', onCancel);
+                    document.removeEventListener('keydown', onKey);
+                    resolve(resultado);
+                };
+
+                const onOk = () => fechar(true);
+                const onCancel = () => fechar(false);
+                const onKey = (e) => {
+                    if (e.key === 'Escape') fechar(false);
+                };
+
+                btnOk.addEventListener('click', onOk);
+                btnCancel.addEventListener('click', onCancel);
+                document.addEventListener('keydown', onKey);
+            });
+        }
+
+        function mostrarToast(mensagem, tipo = 'info', opcoes = {}) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const cores = {
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+                info: 'bg-slate-900/95 border-cyan-500/50 text-cyan-200'
+            };
+
+            const icones = {
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-rose-400',
+                info: 'fa-circle-info text-cyan-400'
+            };
+
+            const el = document.createElement('div');
+            el.className = `toast-enter pointer-events-auto max-w-md w-full border rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs font-semibold ${cores[tipo] || cores.info}`;
+
+            const esquerda = document.createElement('div');
+            esquerda.className = 'flex items-center gap-2.5 min-w-0';
+            esquerda.innerHTML = `<i class="fa-solid ${icones[tipo] || icones.info} text-sm shrink-0"></i><span>${escapeHTML(mensagem)}</span>`;
+            el.appendChild(esquerda);
+
+            if (opcoes.acaoLabel && typeof opcoes.onAcao === 'function') {
+                const btnAcao = document.createElement('button');
+                btnAcao.type = 'button';
+                btnAcao.className = 'px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 font-extrabold uppercase tracking-wider text-[11px] shrink-0 cursor-pointer';
+                btnAcao.textContent = opcoes.acaoLabel;
+                btnAcao.onclick = () => {
+                    opcoes.onAcao();
+                    el.remove();
+                };
+                el.appendChild(btnAcao);
+            }
+
+            container.appendChild(el);
+
+            const duracao = opcoes.duracao || 3500;
+            setTimeout(() => {
+                if (!el.isConnected) return;
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.2s ease';
+                setTimeout(() => el.remove(), 220);
+            }, duracao);
+        }
+
+        function carregarDados() {
+            try {
+                const rawUsu = localStorage.getItem(STORAGE_KEYS.usuarios);
+                const rawCat = localStorage.getItem(STORAGE_KEYS.catalogo);
+                const rawLanc = localStorage.getItem(STORAGE_KEYS.lancamentos);
+                const rawRotas = localStorage.getItem(STORAGE_KEYS.rotas);
+
+                usuarios = rawUsu ? JSON.parse(rawUsu) : [...DADOS_INICIAIS.usuarios];
+                catalogo = rawCat ? JSON.parse(rawCat) : [...DADOS_INICIAIS.catalogo];
+
+                if (rawLanc) {
+                    lancamentos = JSON.parse(rawLanc);
+                } else {
+                    const hoje = gerarHojeISO();
+                    lancamentos = [
+                        {
+                            id: 'l1',
+                            data: hoje,
+                            os: '984501',
+                            tecnico: usuarios[0]?.nome || 'Carlos Silva',
+                            servicoId: catalogo[0]?.id || 's1',
+                            servicoNome: catalogo[0]?.nome || 'Instalação FTTH',
+                            valorUnitario: catalogo[0]?.valor ?? 85,
+                            qtd: 1,
+                            total: catalogo[0]?.valor ?? 85,
+                            macColocado: 'AA:BB:CC:11:22:01',
+                            macRetirado: ''
+                        },
+                        {
+                            id: 'l2',
+                            data: hoje,
+                            os: '984502',
+                            tecnico: usuarios[1]?.nome || 'Rafael Souza',
+                            servicoId: catalogo[1]?.id || 's2',
+                            servicoNome: catalogo[1]?.nome || 'Troca de ONU / Roteador',
+                            valorUnitario: catalogo[1]?.valor ?? 45,
+                            qtd: 1,
+                            total: catalogo[1]?.valor ?? 45,
+                            macColocado: 'AA:BB:CC:11:22:02',
+                            macRetirado: 'DD:EE:FF:99:88:01'
+                        }
+                    ];
+                }
+
+                destinosRota = rawRotas ? JSON.parse(rawRotas) : [];
+                salvarStorage();
+            } catch (err) {
+                console.error('Erro ao carregar dados:', err);
+                usuarios = [...DADOS_INICIAIS.usuarios];
+                catalogo = [...DADOS_INICIAIS.catalogo];
+                lancamentos = [];
+                destinosRota = [];
+            }
+        }
+
+        function salvarStorage() {
+            localStorage.setItem(STORAGE_KEYS.usuarios, JSON.stringify(usuarios));
+            localStorage.setItem(STORAGE_KEYS.catalogo, JSON.stringify(catalogo));
+            localStorage.setItem(STORAGE_KEYS.lancamentos, JSON.stringify(lancamentos));
+            localStorage.setItem(STORAGE_KEYS.rotas, JSON.stringify(destinosRota));
+        }
+
+        function configurarRede() {
+            const atualizarStatusRede = () => {
+                const el = document.getElementById('status-rede');
+                if (!el) return;
+                const online = navigator.onLine;
+                el.textContent = online ? 'Online' : 'Offline';
+                el.className = online
+                    ? 'text-[11px] font-semibold text-emerald-400'
+                    : 'text-[11px] font-semibold text-amber-300';
+            };
+            window.addEventListener('online', atualizarStatusRede);
+            window.addEventListener('offline', atualizarStatusRede);
+            atualizarStatusRede();
+        }
+
+        function mudarAba(aba) {
+            const abas = ['lancamentos', 'resumo', 'rotas', 'catalogo', 'gestao'];
+            abas.forEach((nome) => {
+                const sec = document.getElementById(`aba-${nome}`);
+                if (sec) sec.classList.toggle('hidden', nome !== aba);
+
+                const btnDesk = document.getElementById(`btn-${nome}`);
+                if (btnDesk) {
+                    if (nome === aba) {
+                        btnDesk.className = 'w-full text-left px-4 py-3 rounded-xl bg-cyan-600 text-white font-semibold transition cursor-pointer';
+                    } else {
+                        btnDesk.className = 'w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800/70 transition cursor-pointer text-slate-200';
+                    }
+                }
+
+                const navMob = document.getElementById(`nav-${nome}`);
+                if (navMob) {
+                    navMob.className = nome === aba
+                        ? 'flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-cyan-400 tap-active cursor-pointer'
+                        : 'flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-slate-300 tap-active cursor-pointer';
+                }
+            });
+
+            if (aba === 'resumo') {
+                filtrarPeriodo();
+            } else if (aba === 'rotas') {
+                renderizarDestinosRota();
+            } else if (aba === 'catalogo') {
+                renderizarCatalogo();
+            } else if (aba === 'gestao') {
+                renderizarUsuarios();
+                renderizarServicosGestao();
+            }
+        }
+
+        function validarCamposLancamento() {
+            const osVal = (document.getElementById('lanc-os')?.value || '').trim();
+            const dataVal = document.getElementById('lanc-data')?.value || gerarHojeISO();
+
+            const osDuplicada = Boolean(osVal) && lancamentos.some(
+                (item) => String(item.os || '').trim() === osVal && item.data === dataVal
+            );
+
+            document.getElementById('alerta-os-duplicada')?.classList.toggle('hidden', !osDuplicada);
+            return { osDuplicada };
+        }
+
+        function limparBuscaMac(inputId, callback) {
+            const el = document.getElementById(inputId);
+            if (!el) return;
+            el.value = '';
+            if (typeof callback === 'function') callback();
+        }
+
+        function popularSelects() {
+            const selTec = document.getElementById('lanc-tecnico');
+            const selFiltroTec = document.getElementById('filtro-tecnico');
+            const selServ = document.getElementById('lanc-servico');
+
+            if (selTec) {
+                selTec.innerHTML = usuarios.map((u) => `<option value="${escapeHTML(u.nome)}">${escapeHTML(u.nome)} (${escapeHTML(u.perfil)})</option>`).join('');
+            }
+
+            if (selFiltroTec) {
+                const atual = selFiltroTec.value;
+                selFiltroTec.innerHTML = `<option value="TODOS">Todos os Técnicos</option>` +
+                    usuarios.map((u) => `<option value="${escapeHTML(u.nome)}">${escapeHTML(u.nome)}</option>`).join('');
+                if (atual && [...selFiltroTec.options].some((o) => o.value === atual)) {
+                    selFiltroTec.value = atual;
+                }
+            }
+
+            if (selServ) {
+                selServ.innerHTML = catalogo.map((s) => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.nome)} — ${formatarMoeda(s.valor)}</option>`).join('');
+            }
+        }
+
+        async function salvarLancamento(event) {
+            event.preventDefault();
+            const tecnico = document.getElementById('lanc-tecnico').value;
+            const data = document.getElementById('lanc-data').value || gerarHojeISO();
+            const os = document.getElementById('lanc-os').value.trim();
+            const macColocado = document.getElementById('lanc-mac-colocado').value.trim();
+            const macRetirado = document.getElementById('lanc-mac-retirado').value.trim();
+            const servicoId = document.getElementById('lanc-servico').value;
+            const qtd = Math.max(1, parseInt(document.getElementById('lanc-qtd').value, 10) || 1);
+
+            const validacao = validarCamposLancamento();
+            if (validacao.osDuplicada) {
+                const prosseguirOs = await confirmarAcaoModal(
+                    `A O.S. #${os} já foi lançada na data ${formatarDataBR(data)}. Deseja lançar novamente?`,
+                    'O.S. duplicada na data',
+                    'Duplicar O.S.'
+                );
+                if (!prosseguirOs) return;
+            }
+
+            const servicoObj = catalogo.find((s) => s.id === servicoId) || catalogo[0];
+            if (!servicoObj) {
+                mostrarToast('Cadastre um serviço no catálogo primeiro.', 'error');
+                return;
+            }
+
+            const valorUnitario = Number(servicoObj.valor) || 0;
+            const novo = {
+                id: `l_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                data,
+                os,
+                tecnico,
+                servicoId: servicoObj.id,
+                servicoNome: servicoObj.nome,
+                valorUnitario,
+                qtd,
+                total: valorUnitario * qtd,
+                macColocado,
+                macRetirado
+            };
+
+            lancamentos.unshift(novo);
+            salvarStorage();
+
+            document.getElementById('lanc-os').value = '';
+            document.getElementById('lanc-mac-colocado').value = '';
+            document.getElementById('lanc-mac-retirado').value = '';
+            document.getElementById('lanc-qtd').value = '1';
+            validarCamposLancamento();
+
+            atualizarTudo();
+            mostrarToast('Atendimento registrado com sucesso!', 'success');
+        }
+
+        async function excluirLancamento(id) {
+            const indice = lancamentos.findIndex((item) => item.id === id);
+            if (indice === -1) return;
+
+            const alvo = lancamentos[indice];
+            const confirmado = await confirmarAcaoModal(
+                `Remover o serviço "${alvo.servicoNome}"${alvo.os ? ` (O.S. #${alvo.os})` : ''} de ${formatarMoeda(alvo.total)}?`,
+                'Excluir registro',
+                'Excluir'
+            );
+            if (!confirmado) return;
+
+            ultimoExcluido = { item: alvo, indice };
+            lancamentos.splice(indice, 1);
+            salvarStorage();
+            atualizarTudo();
+
+            mostrarToast('Registro removido.', 'info', {
+                acaoLabel: 'Desfazer',
+                duracao: 5000,
+                onAcao: () => {
+                    if (!ultimoExcluido) return;
+                    const pos = Math.min(ultimoExcluido.indice, lancamentos.length);
+                    lancamentos.splice(pos, 0, ultimoExcluido.item);
+                    ultimoExcluido = null;
+                    salvarStorage();
+                    atualizarTudo();
+                    mostrarToast('Registro restaurado!', 'success');
+                }
+            });
+        }
+
+        function gerarCardLancamentoHTML(item) {
+            const macColBadge = item.macColocado
+                ? `<span class="text-[11px] font-mono bg-cyan-950/70 text-cyan-300 border border-cyan-800/60 px-2 py-0.5 rounded-md">COL: ${escapeHTML(item.macColocado)}</span>`
+                : '';
+            const macRetBadge = item.macRetirado
+                ? `<span class="text-[11px] font-mono bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">RET: ${escapeHTML(item.macRetirado)}</span>`
+                : '';
+
+            return `
+                <div class="glass-card p-3.5 rounded-2xl flex items-start justify-between gap-3">
+                    <div class="min-w-0 space-y-1.5">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-bold text-white">${escapeHTML(item.servicoNome)}</span>
+                            ${item.qtd > 1 ? `<span class="text-[10px] font-bold bg-slate-800 text-slate-200 px-1.5 py-0.5 rounded">x${item.qtd}</span>` : ''}
+                            ${item.os ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-800/90 px-2 py-0.5 rounded">O.S. #${escapeHTML(item.os)}</span>` : ''}
+                        </div>
+                        <p class="text-xs text-slate-300">
+                            <span class="font-semibold text-cyan-300">${escapeHTML(item.tecnico)}</span> • ${formatarDataBR(item.data)}
+                        </p>
+                        ${(macColBadge || macRetBadge) ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${macColBadge}${macRetBadge}</div>` : ''}
+                    </div>
+                    <div class="flex flex-col items-end gap-1.5 shrink-0">
+                        <span class="text-sm font-extrabold text-emerald-400 font-mono">${formatarMoeda(item.total)}</span>
+                        <button type="button" onclick="excluirLancamento('${escapeHTML(item.id)}')" aria-label="Excluir registro" class="text-rose-400 hover:text-rose-300 text-xs px-2 py-1 rounded-lg bg-rose-950/40 border border-rose-900/50 cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderizarListaComCascata(containerId, lista, mensagemVazia = 'Nenhum registro encontrado.') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            if (!lista.length) {
+                container.innerHTML = `
+                    <div class="glass-card p-6 rounded-2xl text-center text-xs text-slate-400">
+                        ${escapeHTML(mensagemVazia)}
+                    </div>
+                `;
+                return;
+            }
+
+            const visiveis = lista.slice(0, LIMITE_VISIVEL_SERVICOS);
+            const ocultos = lista.slice(LIMITE_VISIVEL_SERVICOS);
+
+            let html = visiveis.map(gerarCardLancamentoHTML).join('');
+
+            if (ocultos.length > 0) {
+                html += `
+                    <details class="cascata-servicos space-y-2.5">
+                        <summary class="glass-card px-4 py-3 rounded-xl flex items-center justify-between cursor-pointer text-xs font-bold text-cyan-300 hover:bg-slate-800/60">
+                            <span>Ver mais ${ocultos.length} registro(s)</span>
+                            <i class="fa-solid fa-chevron-down seta-cascata transition-transform"></i>
+                        </summary>
+                        <div class="space-y-2.5 pt-1">
+                            ${ocultos.map(gerarCardLancamentoHTML).join('')}
+                        </div>
+                    </details>
+                `;
+            }
+
+            container.innerHTML = html;
+        }
+
+        function atualizarTudo() {
+            const hoje = gerarHojeISO();
+            const totalHoje = lancamentos
+                .filter((item) => item.data === hoje)
+                .reduce((acc, item) => acc + Number(item.total || 0), 0);
+
+            const badgeTopo = document.getElementById('badge-hoje-topo');
+            if (badgeTopo) {
+                badgeTopo.textContent = `Hoje: ${formatarMoeda(totalHoje)}`;
+            }
+
+            const termo = (document.getElementById('busca-mac-lancamentos')?.value || '').trim().toLowerCase();
+            const filtrados = lancamentos.filter((item) => {
+                if (!termo) return true;
+                return (
+                    String(item.macColocado || '').toLowerCase().includes(termo) ||
+                    String(item.macRetirado || '').toLowerCase().includes(termo) ||
+                    String(item.os || '').toLowerCase().includes(termo) ||
+                    String(item.tecnico || '').toLowerCase().includes(termo) ||
+                    String(item.servicoNome || '').toLowerCase().includes(termo)
+                );
+            });
+
+            const contadorEl = document.getElementById('contador-busca-lancamentos');
+            if (contadorEl) contadorEl.textContent = String(filtrados.length);
+
+            const btnLimpar = document.querySelector('.id-clear-lanc');
+            if (btnLimpar) btnLimpar.classList.toggle('hidden', !termo);
+
+            renderizarListaComCascata('lista-cards-lancamentos', filtrados, 'Nenhum atendimento registrado.');
+            renderizarServicosGestao();
+        }
+
+        function aplicarAtalhoPeriodo(atalho) {
+            const hoje = new Date();
+            const offset = hoje.getTimezoneOffset() * 60000;
+            const hojeISO = new Date(hoje.getTime() - offset).toISOString().slice(0, 10);
+
+            let inicio = hojeISO;
+            let fim = hojeISO;
+
+            if (atalho === '7dias') {
+                const d = new Date(hoje.getTime() - 6 * 86400000);
+                inicio = new Date(d.getTime() - offset).toISOString().slice(0, 10);
+            } else if (atalho === 'mes') {
+                inicio = `${hojeISO.slice(0, 7)}-01`;
+            } else if (atalho === 'tudo') {
+                inicio = '';
+                fim = '';
+            }
+
+            const elIni = document.getElementById('filtro-inicio');
+            const elFim = document.getElementById('filtro-fim');
+            if (elIni) elIni.value = inicio;
+            if (elFim) elFim.value = fim;
+
+            filtrarPeriodo();
+        }
+
+        function obterLancamentosFiltradosPeriodo() {
+            const inicio = document.getElementById('filtro-inicio')?.value || '';
+            const fim = document.getElementById('filtro-fim')?.value || '';
+            const tecnico = document.getElementById('filtro-tecnico')?.value || 'TODOS';
+            const termo = (document.getElementById('filtro-mac')?.value || '').trim().toLowerCase();
+
+            return lancamentos.filter((item) => {
+                if (inicio && item.data < inicio) return false;
+                if (fim && item.data > fim) return false;
+                if (tecnico !== 'TODOS' && item.tecnico !== tecnico) return false;
+                if (termo) {
+                    const match =
+                        String(item.macColocado || '').toLowerCase().includes(termo) ||
+                        String(item.macRetirado || '').toLowerCase().includes(termo) ||
+                        String(item.os || '').toLowerCase().includes(termo);
+                    if (!match) return false;
+                }
+                return true;
+            });
+        }
+
+        function filtrarPeriodo() {
+            const lista = obterLancamentosFiltradosPeriodo();
+            const faturamento = lista.reduce((acc, i) => acc + Number(i.total || 0), 0);
+            const qtdTotal = lista.reduce((acc, i) => acc + Number(i.qtd || 1), 0);
+            const ticketMedio = lista.length ? faturamento / lista.length : 0;
+
+            const diasUnicos = new Set(lista.map((i) => i.data)).size;
+            const mediaDia = diasUnicos ? (qtdTotal / diasUnicos).toFixed(1) : '0';
+
+            document.getElementById('res-total-valor').textContent = formatarMoeda(faturamento);
+            document.getElementById('res-ticket-medio').textContent = formatarMoeda(ticketMedio);
+            document.getElementById('res-total-qtd-sub').textContent = `${qtdTotal} serv. • ${mediaDia}/dia`;
+            document.getElementById('res-sub-faturamento').textContent = `${lista.length} registros`;
+            document.getElementById('badge-dias-ativos').textContent = `${diasUnicos} dias`;
+            document.getElementById('contador-linhas-periodo').textContent = `${lista.length} registros`;
+
+            const porTecnico = {};
+            lista.forEach((item) => {
+                if (!porTecnico[item.tecnico]) {
+                    porTecnico[item.tecnico] = { nome: item.tecnico, total: 0, qtd: 0 };
+                }
+                porTecnico[item.tecnico].total += Number(item.total || 0);
+                porTecnico[item.tecnico].qtd += Number(item.qtd || 1);
+            });
+
+            const ranking = Object.values(porTecnico).sort((a, b) => b.total - a.total);
+            const lider = ranking[0];
+            document.getElementById('res-lider-nome').textContent = lider ? lider.nome : '-';
+            document.getElementById('res-lider-valor').textContent = lider ? `${formatarMoeda(lider.total)} (${lider.qtd} serv.)` : 'Sem dados';
+
+            const rankEl = document.getElementById('ranking-tecnicos-container');
+            if (rankEl) {
+                rankEl.innerHTML = ranking.length
+                    ? ranking.map((r, idx) => `
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+                            <div>
+                                <p class="text-xs font-bold text-white">${idx + 1}º ${escapeHTML(r.nome)}</p>
+                                <p class="text-[11px] text-slate-400">${r.qtd} serviços</p>
+                            </div>
+                            <span class="text-sm font-extrabold text-emerald-400 font-mono">${formatarMoeda(r.total)}</span>
+                        </div>
+                    `).join('')
+                    : '<p class="text-xs text-slate-400">Sem dados no período.</p>';
+            }
+
+            renderizarGraficoLinha(lista);
+            renderizarGraficoMix(lista);
+            renderizarListaComCascata('lista-resumo-periodo', lista, 'Nenhum registro encontrado neste período.');
+        }
+
+        function renderizarGraficoLinha(lista) {
+            const container = document.getElementById('grafico-linha-diaria');
+            if (!container) return;
+
+            const porDia = {};
+            lista.forEach((i) => {
+                porDia[i.data] = (porDia[i.data] || 0) + Number(i.total || 0);
+            });
+
+            const dias = Object.keys(porDia).sort();
+            if (!dias.length) {
+                container.innerHTML = '<p class="text-xs text-slate-400 py-8 text-center">Sem dados para exibir no período.</p>';
+                return;
+            }
+
+            const valores = dias.map((d) => porDia[d]);
+            const maxVal = Math.max(...valores, 1);
+            const tetoEscala = maxVal * 1.15;
+            const media = valores.reduce((a, b) => a + b, 0) / valores.length;
+
+            const larguraPasso = 64;
+            const larguraSvg = Math.max(420, dias.length * larguraPasso);
+            const alturaSvg = 185;
+            const padTop = 18;
+            const padBottom = 28;
+            const padLeft = 14;
+            const padRight = 14;
+            const utilAltura = alturaSvg - padTop - padBottom;
+            const utilLargura = larguraSvg - padLeft - padRight;
+
+            const coords = dias.map((dia, idx) => {
+                const x = dias.length === 1
+                    ? larguraSvg / 2
+                    : padLeft + (idx / (dias.length - 1)) * utilLargura;
+                const y = padTop + utilAltura - ((porDia[dia] / tetoEscala) * utilAltura);
+                return { dia, valor: porDia[dia], x, y };
+            });
+
+            const linhaPath = coords
+                .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                .join(' ');
+
+            const areaPath = coords.length > 1
+                ? `${linhaPath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + utilAltura).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padTop + utilAltura).toFixed(1)} Z`
+                : '';
+
+            const yMedia = padTop + utilAltura - ((media / tetoEscala) * utilAltura);
+            const grades = [0.25, 0.5, 0.75, 1].map((fator) => {
+                const y = padTop + utilAltura - fator * utilAltura;
+                return `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${larguraSvg - padRight}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3 3" stroke-width="1" />`;
+            }).join('');
+
+            const pontosSVG = coords.map((p, idx) => {
+                const labelCurto = `${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}`;
+                return `
+                    <g class="ponto-dia cursor-pointer" data-idx="${idx}">
+                        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent" />
+                        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#090d16" stroke="#38bdf8" stroke-width="2.5" />
+                        <text x="${p.x.toFixed(1)}" y="${alturaSvg - 7}" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Inter, sans-serif">${labelCurto}</text>
+                    </g>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-slate-900/80 border border-slate-800/90 rounded-xl px-3 py-2">
+                        <div id="detalhe-ponto-diario" class="text-slate-200 font-medium">
+                            Toque ou passe o mouse em um ponto • <span class="text-cyan-300 font-mono">Pico: ${formatarMoeda(maxVal)}</span>
+                        </div>
+                        <div class="text-amber-300 font-mono text-[10px]">
+                            --- Média: ${formatarMoeda(media)}/dia
+                        </div>
+                    </div>
+
+                    <div class="w-full overflow-x-auto no-scrollbar">
+                        <svg width="${larguraSvg}" height="${alturaSvg}" viewBox="0 0 ${larguraSvg} ${alturaSvg}" class="block min-w-full">
+                            <defs>
+                                <linearGradient id="gradAreaDiaria" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
+                                    <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+                                </linearGradient>
+                            </defs>
+
+                            ${grades}
+
+                            <line x1="${padLeft}" y1="${yMedia.toFixed(1)}" x2="${larguraSvg - padRight}" y2="${yMedia.toFixed(1)}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.75" />
+
+                            ${areaPath ? `<path d="${areaPath}" fill="url(#gradAreaDiaria)" />` : ''}
+
+                            ${coords.length > 1
+                                ? `<path d="${linhaPath}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />`
+                                : ''}
+
+                            ${pontosSVG}
+                        </svg>
+                    </div>
+                </div>
+            `;
+
+            const detalheEl = document.getElementById('detalhe-ponto-diario');
+            container.querySelectorAll('.ponto-dia').forEach((grupo) => {
+                const idx = Number(grupo.getAttribute('data-idx'));
+                const item = coords[idx];
+                if (!item || !detalheEl) return;
+
+                const mostrarPonto = () => {
+                    container.querySelectorAll('.ponto-dia circle:nth-child(2)').forEach((c) => {
+                        c.setAttribute('r', '4.5');
+                        c.setAttribute('stroke-width', '2.5');
+                    });
+                    const circuloAtivo = grupo.querySelector('circle:nth-child(2)');
+                    if (circuloAtivo) {
+                        circuloAtivo.setAttribute('r', '6.5');
+                        circuloAtivo.setAttribute('stroke-width', '3');
+                    }
+                    detalheEl.innerHTML = `<strong class="text-white">${formatarDataBR(item.dia)}</strong>: <span class="text-emerald-400 font-mono font-bold">${formatarMoeda(item.valor)}</span>`;
+                };
+
+                grupo.addEventListener('mouseenter', mostrarPonto);
+                grupo.addEventListener('click', mostrarPonto);
+            });
+        }
+
+        function renderizarGraficoMix(lista) {
+            const container = document.getElementById('grafico-rosca-servicos');
+            if (!container) return;
+
+            const porServ = {};
+            let totalGeral = 0;
+            lista.forEach((i) => {
+                const v = Number(i.total || 0);
+                porServ[i.servicoNome] = (porServ[i.servicoNome] || 0) + v;
+                totalGeral += v;
+            });
+
+            const itens = Object.entries(porServ).sort((a, b) => b[1] - a[1]);
+            if (!itens.length || totalGeral === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 py-6 text-center">Sem dados para exibir.</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="space-y-2.5">
+                    ${itens.map(([nome, valor]) => {
+                        const pct = Math.round((valor / totalGeral) * 100);
+                        return `
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-200 truncate pr-2">${escapeHTML(nome)}</span>
+                                    <span class="font-mono text-cyan-300 shrink-0">${pct}% (${formatarMoeda(valor)})</span>
+                                </div>
+                                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                    <div class="h-full bg-cyan-400 rounded-full" style="width: ${pct}%"></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        function exportarExcel() {
+            if (typeof XLSX === 'undefined') {
+                mostrarToast('Biblioteca Excel indisponível offline.', 'error');
+                return;
+            }
+            const lista = obterLancamentosFiltradosPeriodo();
+            if (!lista.length) {
+                mostrarToast('Não há dados no período para exportar.', 'info');
+                return;
+            }
+
+            const linhas = lista.map((item) => ({
+                Data: formatarDataBR(item.data),
+                OS: item.os || '',
+                Tecnico: item.tecnico,
+                Servico: item.servicoNome,
+                Qtd: item.qtd,
+                ValorUnitario: Number(item.valorUnitario || 0),
+                Total: Number(item.total || 0),
+                MAC_Colocado: item.macColocado || '',
+                MAC_Retirado: item.macRetirado || ''
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(linhas);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Atendimentos');
+            XLSX.writeFile(wb, `FibraControl_${gerarHojeISO()}.xlsx`);
+            mostrarToast('Planilha exportada com sucesso!', 'success');
+        }
+
+        function adicionarDestinoRota() {
+            const input = document.getElementById('input-novo-destino');
+            const valor = (input?.value || '').trim();
+            if (!valor) return;
+
+            destinosRota.push(valor);
+            input.value = '';
+            salvarStorage();
+            renderizarDestinosRota();
+        }
+
+        function removerDestinoRota(index) {
+            destinosRota.splice(index, 1);
+            salvarStorage();
+            renderizarDestinosRota();
+        }
+
+        function limparDestinosRota() {
+            destinosRota = [];
+            salvarStorage();
+            renderizarDestinosRota();
+            document.getElementById('card-resultado-rota')?.classList.add('hidden');
+        }
+
+        function renderizarDestinosRota() {
+            const cont = document.getElementById('lista-destinos-container');
+            const badge = document.getElementById('contador-destinos');
+            if (badge) badge.textContent = String(destinosRota.length);
+            if (!cont) return;
+
+            if (!destinosRota.length) {
+                cont.innerHTML = '<p class="text-xs text-slate-400 py-2">Nenhuma parada adicionada.</p>';
+                return;
+            }
+
+            cont.innerHTML = destinosRota.map((dest, idx) => `
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-200 truncate">${idx + 1}. ${escapeHTML(dest)}</span>
+                    <button type="button" onclick="removerDestinoRota(${idx})" class="text-rose-400 hover:text-rose-300 text-xs px-2 py-1 cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function usarMinhaLocalizacao() {
+            if (!navigator.geolocation) {
+                mostrarToast('Geolocalização não suportada neste dispositivo.', 'error');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const coords = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+                    const el = document.getElementById('rota-origem');
+                    if (el) el.value = coords;
+                    mostrarToast('Localização atual aplicada!', 'success');
+                },
+                () => mostrarToast('Não foi possível obter sua localização.', 'error')
+            );
+        }
+
+        function otimizarEGerarRota() {
+            if (!destinosRota.length) {
+                mostrarToast('Adicione pelo menos uma parada.', 'info');
+                return;
+            }
+            const origem = (document.getElementById('rota-origem')?.value || '').trim() || 'Minha localização';
+            const destinoFinal = destinosRota[destinosRota.length - 1];
+            const waypoints = destinosRota.slice(0, -1);
+
+            let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origem)}&destination=${encodeURIComponent(destinoFinal)}&travelmode=driving`;
+            if (waypoints.length) {
+                url += `&waypoints=${encodeURIComponent(waypoints.join('|'))}`;
+            }
+
+            const resCont = document.getElementById('resultado-rota-container');
+            if (resCont) {
+                resCont.innerHTML = [origem, ...destinosRota].map((ponto, idx) => `
+                    <div class="text-xs text-slate-200 flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center font-bold text-[10px]">${idx === 0 ? 'P' : idx}</span>
+                        <span>${escapeHTML(ponto)}</span>
+                    </div>
+                `).join('');
+            }
+
+            const btnMaps = document.getElementById('btn-abrir-maps');
+            if (btnMaps) btnMaps.href = url;
+            document.getElementById('card-resultado-rota')?.classList.remove('hidden');
+        }
+
+        function salvarServicoCatalogo(event) {
+            event.preventDefault();
+            const nome = document.getElementById('cat-nome').value.trim();
+            const valor = parseNumeroFlexivel(document.getElementById('cat-valor').value, 0);
+            if (!nome) return;
+
+            catalogo.push({
+                id: `s_${Date.now()}`,
+                nome,
+                valor
+            });
+            salvarStorage();
+            popularSelects();
+            renderizarCatalogo();
+
+            document.getElementById('cat-nome').value = '';
+            document.getElementById('cat-valor').value = '';
+            mostrarToast('Serviço adicionado ao catálogo!', 'success');
+        }
+
+        function excluirServicoCatalogo(id) {
+            catalogo = catalogo.filter((s) => s.id !== id);
+            salvarStorage();
+            popularSelects();
+            renderizarCatalogo();
+            mostrarToast('Serviço removido do catálogo.', 'info');
+        }
+
+        function renderizarCatalogo() {
+            const cont = document.getElementById('lista-catalogo-cards');
+            if (!cont) return;
+
+            cont.innerHTML = catalogo.map((s) => `
+                <div class="glass-card p-3.5 rounded-2xl flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-bold text-white">${escapeHTML(s.nome)}</p>
+                        <p class="text-xs font-mono text-emerald-400">${formatarMoeda(s.valor)}</p>
+                    </div>
+                    <button type="button" onclick="excluirServicoCatalogo('${escapeHTML(s.id)}')" class="text-rose-400 hover:text-rose-300 text-xs px-2.5 py-1.5 rounded-lg bg-rose-950/40 cursor-pointer">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function salvarUsuario(event) {
+            event.preventDefault();
+            const nome = document.getElementById('usu-nome').value.trim();
+            const perfil = document.getElementById('usu-perfil').value;
+            if (!nome) return;
+
+            usuarios.push({
+                id: `u_${Date.now()}`,
+                nome,
+                perfil
+            });
+            salvarStorage();
+            popularSelects();
+            renderizarUsuarios();
+
+            document.getElementById('usu-nome').value = '';
+            mostrarToast('Integrante adicionado!', 'success');
+        }
+
+        function excluirUsuario(id) {
+            usuarios = usuarios.filter((u) => u.id !== id);
+            salvarStorage();
+            popularSelects();
+            renderizarUsuarios();
+            mostrarToast('Integrante removido.', 'info');
+        }
+
+        function renderizarUsuarios() {
+            const cont = document.getElementById('lista-usuarios-cards');
+            if (!cont) return;
+
+            cont.innerHTML = usuarios.map((u) => `
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-bold text-white">${escapeHTML(u.nome)}</p>
+                        <p class="text-[11px] text-slate-400">${escapeHTML(u.perfil)}</p>
+                    </div>
+                    <button type="button" onclick="excluirUsuario('${escapeHTML(u.id)}')" class="text-rose-400 hover:text-rose-300 text-xs px-2 py-1 cursor-pointer">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function renderizarServicosGestao() {
+            const contEl = document.getElementById('contador-gestao-servicos');
+            if (contEl) contEl.textContent = `${lancamentos.length} registros`;
+            renderizarListaComCascata('lista-gestao-servicos', lancamentos, 'Nenhum serviço registrado.');
+        }
+
+        function exportarBackupJSON() {
+            const dados = { usuarios, catalogo, lancamentos, destinosRota };
+            const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `FibraControl_Backup_${gerarHojeISO()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            mostrarToast('Backup JSON salvo!', 'success');
+        }
+
+        function restaurarBackupJSON(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const dados = JSON.parse(e.target.result);
+                    if (Array.isArray(dados.usuarios)) usuarios = dados.usuarios;
+                    if (Array.isArray(dados.catalogo)) catalogo = dados.catalogo;
+                    if (Array.isArray(dados.lancamentos)) lancamentos = dados.lancamentos;
+                    if (Array.isArray(dados.destinosRota)) destinosRota = dados.destinosRota;
+                    salvarStorage();
+                    popularSelects();
+                    atualizarTudo();
+                    renderizarCatalogo();
+                    renderizarUsuarios();
+                    mostrarToast('Backup restaurado com sucesso!', 'success');
+                } catch {
+                    mostrarToast('Arquivo JSON inválido.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function importarPlanilha() {
+            const input = document.getElementById('input-planilha');
+            const file = input?.files?.[0];
+            if (!file || typeof XLSX === 'undefined') {
+                mostrarToast('Selecione uma planilha válida.', 'info');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const wb = XLSX.read(e.target.result, { type: 'array' });
+                    const sheet = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(sheet);
+
+                    let importados = 0;
+                    rows.forEach((r) => {
+                        const servicoNome = r.Servico || r['Serviço'] || 'Serviço Importado';
+                        const qtd = Math.max(1, parseInt(r.Qtd || 1, 10) || 1);
+                        const valorUnitario = parseNumeroFlexivel(r.ValorUnitario || r.Total || 0, 0);
+                        const total = parseNumeroFlexivel(r.Total, valorUnitario * qtd);
+
+                        lancamentos.unshift({
+                            id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                            data: normalizarDataImportada(r.Data),
+                            os: String(r.OS || r['O.S.'] || '').trim(),
+                            tecnico: r.Tecnico || r['Técnico'] || (usuarios[0]?.nome || 'Técnico'),
+                            servicoId: 'importado',
+                            servicoNome,
+                            valorUnitario,
+                            qtd,
+                            total,
+                            macColocado: String(r.MAC_Colocado || '').trim(),
+                            macRetirado: String(r.MAC_Retirado || '').trim()
+                        });
+                        importados++;
+                    });
+
+                    salvarStorage();
+                    atualizarTudo();
+                    input.value = '';
+                    mostrarToast(`${importados} registro(s) importado(s)!`, 'success');
+                } catch {
+                    mostrarToast('Erro ao ler a planilha.', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const dataEl = document.getElementById('data-atual');
+            if (dataEl) {
+                dataEl.textContent = new Date().toLocaleDateString('pt-BR', {
+                    weekday: 'short',
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                });
+            }
+
+            const inputData = document.getElementById('lanc-data');
+            if (inputData) inputData.value = gerarHojeISO();
+
+            carregarDados();
+            configurarRede();
+            popularSelects();
+            atualizarTudo();
+            aplicarAtalhoPeriodo('mes');
+            mudarAba('lancamentos');
+        });
+    </script>
+</body>
+</html>
